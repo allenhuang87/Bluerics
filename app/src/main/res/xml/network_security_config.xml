@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Default strict HTTPS for lrc.red, lrclib.net, lyrics.kugou.com -->
+    <base-config cleartextTrafficPermitted="false" />
+    <!-- KuGou legacy song-hash fallback endpoint only serves HTTP -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">mobilecdn.kugou.com</domain>
+    </domain-config>
+</network-security-config>
