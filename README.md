@@ -1,87 +1,66 @@
-# Bluerics
+# Lan Lyrics
 
-[![Latest Release](https://img.shields.io/github/v/release/h9wrd/Bluerics?label=APK%20Release)](https://github.com/h9wrd/Bluerics/releases/latest)
+[![Build Android APK](https://github.com/allenhuang87/Bluerics/actions/workflows/android.yml/badge.svg)](https://github.com/allenhuang87/Bluerics/actions/workflows/android.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B%20(API%2026--35)-3DDC84.svg)](#)
 
-**Bluerics** is an open-source Android app (Kotlin + Jetpack Compose) that adds real-time **Bluetooth Lyrics (AVRCP)** support to third-party music apps like **Spotify**, **YouTube Music**, **Apple Music**, **TIDAL**, **SoundCloud**, **Poweramp**, and more — **without requiring root**.
+**Lan Lyrics** is an Android music player that streams your own music from a folder on your
+home network and shows the lyrics on your car's Bluetooth display.
 
-> Download the latest installable APK from the [GitHub Releases](https://github.com/h9wrd/Bluerics/releases/latest) page.
+It is based on [Bluerics](https://github.com/h9wrd/Bluerics) by h9wrd (MIT). The lyrics search
+and the Bluetooth lyrics code come from Bluerics; the SMB browsing and playback were added here.
 
----
+## What it does
 
-## How It Works
+- **Play from your own server.** Enter the address, share name and folder of a NAS or a Windows
+  share (SMB). No software needs to be installed on the server.
+- **Find lyrics.** It first looks for a `.lrc` file with the same name as the song in the same
+  folder. If there is none, it searches online (lrc.red, LRCLIB, KuGou). You can also search by
+  hand and pick the right lyrics.
+- **Show lyrics on the car display.** When the phone is connected to the car over Bluetooth, the
+  current lyric line is shown on the head unit. Bluetooth AVRCP has no field for lyrics, so the
+  line is written into the song title, which is how all car lyrics apps work.
 
-Standard Bluetooth **AVRCP** (*Audio/Video Remote Control Profile*) does not define a separate protocol channel for synchronized lyrics; instead, car stereos and Bluetooth displays read track metadata (`TITLE`, `ARTIST`, `ALBUM`, `DURATION`, `MEDIA_ID`, and Cover Art) from Android's active `MediaSession`.
+## Setup
 
-Bluerics bridges any third-party music player to Bluetooth AVRCP in three stages:
+1. Go to **Settings** and tap **Add SMB source**.
+2. Fill in the server address (for example `192.168.1.20`), the share name (for example `Music`)
+   and the folder (for example `/` or `/华语`). Add the user name and password, or tick **Guest**
+   for a share without a password.
+3. Tap **Test connection**, then **Save**.
+4. Open **Folders**, browse to an album and tap a song. The whole folder becomes the play queue.
+5. Connect the phone to the car. The **Now playing** tab shows what the car display receives.
 
-```text
-[Spotify / YT Music / etc.]
-        │  MediaSessionManager (Notification Access)
-        ▼
-[BluericsEngine] ──► Lyrics Waterfall: lrc.red → LRCLIB → KuGou (with offline cache)
-        │  100ms interpolated timeline + configurable Bluetooth A2DP latency offset
-        ▼
-[AvrcpLyricsBroadcaster]
-  • Proxy MediaSession + MediaStyle notification (Android 11–15 / One UI Media Player)
-  • Looping digital-silence AudioTrack (no audio focus stolen → Spotify never pauses)
-  • Pushes live lyric line to AVRCP TITLE, keeps Song/Artist in ARTIST/ALBUM (or dual-line mode)
-  • Cycles MEDIA_ID & activeQueueItemId so AVRCP 1.3–1.6 car stereos refresh immediately
-  • Forwards steering-wheel Play / Pause / Next / Prev / Seek commands back to your music app
-        │
-        ▼
-[Car Head Unit / Bluetooth Display / Smartwatch]
-```
+## Settings worth knowing
 
-## Features
+- **Only when Bluetooth is connected**: lyrics are sent to the car only while a Bluetooth audio
+  device is connected.
+- **Change track ID on every line**: helps on head units that only refresh the title when the
+  song changes. Turn it off if the car shows a new song for every line.
+- **Car text layout**: chooses which field holds the lyric line and which holds the song title.
+- **Global Bluetooth delay**: moves the lyrics earlier or later to match the audio delay.
 
-- **Broad Music App Support:** Works out-of-the-box with Spotify, YouTube Music (including ReVanced), Apple Music, TIDAL, Deezer, Amazon Music, SoundCloud, Poweramp, Musicolet, Symfonium, Plexamp, and any Android `MediaSession` player (global or per-app allowlist).
-- **Multi-Provider Synced Lyrics Waterfall:**
-  - **[lrc.red](https://lrc.red)** — High-precision line & word-synced Enhanced LRC (`.lrc`) and TTML (`.ttml`) with automatic inline tag stripping for clean car displays.
-  - **[LRCLIB](https://lrclib.net)** — Open-source community LRC database (`/api/get` + `/api/search` fallback).
-  - **[KuGou](https://www.kugou.com)** — Extensive CJK & international catalog with binary `.krc` (XOR + Zlib + bilingual translation) decoding and `.lrc` fallback.
-- **Smart Track Matching:** Automatically strips YouTube Music `"- Topic"` suffixes, Spotify remaster tags, and ranks candidates by title, artist, and duration closeness.
-- **4 Car Display Layouts:**
-  1. `Title = Lyric | Artist = Song - Artist | Album = Album` *(Classic Car BT Lyrics)*
-  2. `Title = Lyric | Artist = Artist | Album = Song`
-  3. `Title = Current Lyric | Artist = Next Lyric | Album = Song - Artist` *(Two-Line Scrolling)*
-  4. `Title = Lyric | Artist = Artist | Album = Album`
-- **Bluetooth Latency & Hardware Tuning:** Per-track and global sync offset (`-5000ms` to `+5000ms`), max character trimming for narrow car LCDs, optional `com.android.music.metachanged` legacy broadcasts, and built-in **AVRCP Simulator / Demo** for instant testing.
-- **Offline Cache:** Caches fetched synced lyrics locally on-device for tunnels and commutes.
+## Build
 
-## Setup on Your Phone
+The APK is built by GitHub Actions. Open the **Actions** tab, pick the latest successful
+**Build Android APK** run and download the `LanLyrics-debug` artifact. It is a debug build, so
+Android will ask you to allow installing from this source the first time.
 
-1. Install the APK from [Releases](https://github.com/h9wrd/Bluerics/releases/latest).
-2. Open **Bluerics** and tap **Notification Access** to enable *Bluerics Music Listener*.
-   - *Android 13+ sideload note:* If the toggle is greyed out ("Restricted setting"), open **App Info → `⋮` (top right) → Allow restricted settings**, then return and enable it.
-3. Grant **Notifications** (Android 13+) and optional **BT Name** (`BLUETOOTH_CONNECT`, Android 12+).
-4. Connect to your car stereo or Bluetooth audio device and play music on Spotify, YouTube Music, etc.
-   - To test without Bluetooth connected, tap the **BT Only** chip on the main card to switch to **Always On**, or tap **Run Built-in AVRCP Demo**.
-5. Adjust `-100ms` / `+100ms` if your car stereo's Bluetooth A2DP audio lags behind the display.
-
-## Building from Source
-
-Requires **JDK 17** and **Android SDK 35**.
+To build locally you need JDK 17 and an Android SDK with platform 35:
 
 ```bash
-# Run unit tests
 ./gradlew testDebugUnitTest
-
-# Build debug APK
 ./gradlew assembleDebug
-
-# Build signed release APK (optional signing env vars: BLUERICS_KEYSTORE_PATH,
-# BLUERICS_KEYSTORE_PASSWORD, BLUERICS_KEY_ALIAS, BLUERICS_KEY_PASSWORD)
-./gradlew assembleRelease
 ```
 
-## Lyrics Provider Credits
+## Known limits
 
-- Synchronized ELRC/TTML lyrics powered by **[lrc.red](https://lrc.red)**
-- Open-source synchronized LRC lyrics powered by **[LRCLIB](https://lrclib.net)**
-- KRC/LRC lyrics lookup via **[KuGou](https://www.kugou.com)**
+- Whether the head unit refreshes the title on every line depends on the car. This needs to be
+  checked in the real car.
+- The song title and artist are read from the file name (`Artist - Title.mp3`). Tags inside the
+  audio file are not read yet.
+- Only SMB shares are supported. WebDAV and NFS are not.
 
 ## License
 
-Released under the [MIT License](LICENSE).
+Released under the [MIT License](LICENSE). Copyright (c) 2026 h9wrd for the original Bluerics code.

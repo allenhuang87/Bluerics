@@ -34,5 +34,11 @@
 # AndroidX Media & Services
 -keep class androidx.media.** { *; }
 -keep class android.support.v4.media.** { *; }
--keep class com.bluerics.app.media.BluericsNotificationListenerService { *; }
--keep class com.bluerics.app.media.BluericsForegroundService { *; }
+-keep class com.bluerics.app.playback.PlaybackService { *; }
+
+# smbj uses slf4j; silence missing optional logging backend warnings
+-dontwarn org.slf4j.**
+-dontwarn com.hierynomus.**
+-dontwarn net.engio.mbassy.**
+-dontwarn org.bouncycastle.**
+-dontwarn org.slf4j.impl.**

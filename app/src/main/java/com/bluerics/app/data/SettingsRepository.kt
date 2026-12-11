@@ -8,11 +8,9 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.bluerics.app.model.AvrcpFormatMode
 import com.bluerics.app.model.BluericsSettings
-import com.bluerics.app.model.KnownMusicApps
 import com.bluerics.app.model.LyricsProviderId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -32,12 +30,8 @@ class SettingsRepository(private val context: Context) {
         val ENABLED_PROVIDERS = stringSetPreferencesKey("enabled_providers")
         val GLOBAL_OFFSET_MS = longPreferencesKey("global_offset_ms")
         val CYCLE_MEDIA_ID = booleanPreferencesKey("cycle_media_id")
-        val SILENT_AUDIO_PULSE = booleanPreferencesKey("silent_audio_pulse")
-        val SEND_LEGACY_BROADCAST = booleanPreferencesKey("send_legacy_broadcast")
         val SHOW_TRANSLATION_IN_BRACKET = booleanPreferencesKey("show_translation_in_bracket")
         val MAX_LINE_LENGTH = intPreferencesKey("max_line_length")
-        val MONITOR_ALL_MUSIC_APPS = booleanPreferencesKey("monitor_all_music_apps")
-        val ALLOWED_PACKAGES = stringSetPreferencesKey("allowed_packages")
     }
 
     val settingsFlow: Flow<BluericsSettings> = context.bluericsDataStore.data.map { prefs ->
@@ -56,12 +50,8 @@ class SettingsRepository(private val context: Context) {
             enabledProviders = enabledSet,
             globalOffsetMs = prefs[Keys.GLOBAL_OFFSET_MS] ?: 0L,
             cycleMediaId = prefs[Keys.CYCLE_MEDIA_ID] ?: true,
-            silentAudioPulse = prefs[Keys.SILENT_AUDIO_PULSE] ?: true,
-            sendLegacyBroadcast = prefs[Keys.SEND_LEGACY_BROADCAST] ?: false,
             showTranslationInBracket = prefs[Keys.SHOW_TRANSLATION_IN_BRACKET] ?: false,
             maxLineLength = prefs[Keys.MAX_LINE_LENGTH] ?: 0,
-            monitorAllMusicApps = prefs[Keys.MONITOR_ALL_MUSIC_APPS] ?: true,
-            allowedPackages = prefs[Keys.ALLOWED_PACKAGES] ?: KnownMusicApps.defaultPackages,
         )
     }
 
@@ -76,12 +66,8 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.ENABLED_PROVIDERS] = updated.enabledProviders.map { it.name }.toSet()
             prefs[Keys.GLOBAL_OFFSET_MS] = updated.globalOffsetMs.coerceIn(-5000L, 5000L)
             prefs[Keys.CYCLE_MEDIA_ID] = updated.cycleMediaId
-            prefs[Keys.SILENT_AUDIO_PULSE] = updated.silentAudioPulse
-            prefs[Keys.SEND_LEGACY_BROADCAST] = updated.sendLegacyBroadcast
             prefs[Keys.SHOW_TRANSLATION_IN_BRACKET] = updated.showTranslationInBracket
             prefs[Keys.MAX_LINE_LENGTH] = updated.maxLineLength.coerceIn(0, 120)
-            prefs[Keys.MONITOR_ALL_MUSIC_APPS] = updated.monitorAllMusicApps
-            prefs[Keys.ALLOWED_PACKAGES] = updated.allowedPackages
         }
     }
 

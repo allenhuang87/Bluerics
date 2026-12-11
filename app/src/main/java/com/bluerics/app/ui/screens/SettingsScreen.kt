@@ -1,7 +1,5 @@
 package com.bluerics.app.ui.screens
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,9 +16,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -29,51 +31,59 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.bluerics.app.model.AvrcpFormatMode
 import com.bluerics.app.model.BluericsSettings
-import com.bluerics.app.model.KnownMusicApps
 import com.bluerics.app.model.LyricsProviderId
+import com.bluerics.app.source.SmbSourceConfig
+import com.bluerics.app.source.SmbTestResult
 import kotlin.math.roundToInt
 
+/**
+ * Settings: SMB sources, car display layout, timing and lyrics providers.
+ * [onSaveSource] is called with the filled form; an empty password keeps the stored one.
+ */
 @Composable
 fun SettingsScreen(
     settings: BluericsSettings,
+    sources: List<SmbSourceConfig>,
+    testResult: SmbTestResult?,
     cachedCount: Int,
+    onSaveSource: (SmbSourceConfig) -> Unit,
+    onDeleteSource: (String) -> Unit,
+    onTestSource: (SmbSourceConfig) -> Unit,
+    onClearTestResult: () -> Unit,
+    onOpenSource: (String) -> Unit,
     onBluetoothOnlyChange: (Boolean) -> Unit,
     onFormatModeChange: (AvrcpFormatMode) -> Unit,
     onCycleMediaIdChange: (Boolean) -> Unit,
-    onSilentAudioPulseChange: (Boolean) -> Unit,
-    onLegacyBroadcastChange: (Boolean) -> Unit,
     onShowTranslationChange: (Boolean) -> Unit,
     onMaxLineLengthChange: (Int) -> Unit,
     onGlobalOffsetChange: (Long) -> Unit,
     onToggleProvider: (LyricsProviderId) -> Unit,
     onMoveProvider: (LyricsProviderId, Int) -> Unit,
     onClearCache: () -> Unit,
-    onMonitorAllAppsChange: (Boolean) -> Unit,
-    onToggleAllowedPackage: (String) -> Unit,
 ) {
-    val context = LocalContext.current
-    val installedSet = remember {
-        val pm = context.packageManager
-        KnownMusicApps.presets.mapNotNull { preset ->
-            val installed = runCatching { pm.getPackageInfo(preset.packageName, 0) }.isSuccess
-            if (installed) preset.packageName else null
-        }.toSet()
-    }
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
 
     LazyColumn(
         modifier = Modifier
@@ -83,62 +93,95 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
-            Text(
-                text = "Settings",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-            )
+            Text("Settings", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         }
 
-        // 1. Bluetooth AVRCP Engine
         item {
-            SettingsSectionCard(title = "Bluetooth AVRCP Engine") {
-                ToggleRow(
-                    title = "Bluetooth Audio Only",
-                    subtitle = "Only activate proxy AVRCP lyrics when a Bluetooth A2DP / LE Audio car stereo or headset is connected",
-                    checked = settings.bluetoothOnly,
-                    onCheckedChange = onBluetoothOnlyChange,
-                )
-                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+            SectionCard("Music sources (SMB)") {
+                sources.forEach { source ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenSource(source.id) }
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Rounded.Dns, null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(source.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            Text(source.displayAddress, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        IconButton(onClick = { editing = source.id }) { Icon(Icons.Rounded.Edit, "Edit source") }
+                        IconButton(onClick = { onDeleteSource(source.id) }) { Icon(Icons.Rounded.DeleteOutline, "Delete source") }
+                    }
+                }
+                if (sources.isEmpty()) {
+                    Text(
+                        "Add your NAS or computer share to browse its music.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                OutlinedButton(onClick = { editing = SmbSourceConfig.newId() }, shape = RoundedCornerShape(12.dp)) {
+                    Icon(Icons.Rounded.Add, null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Add SMB source")
+                }
+            }
+        }
 
-                ToggleRow(
-                    title = "Cycle Media ID per Lyric Line",
-                    subtitle = "Changes METADATA_KEY_MEDIA_ID on each line so strict car head units immediately trigger AVRCP GetElementAttributes",
-                    checked = settings.cycleMediaId,
-                    onCheckedChange = onCycleMediaIdChange,
-                )
-                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-
-                ToggleRow(
-                    title = "Silent Audio Priority Hold",
-                    subtitle = "Holds a silent media AudioTrack (without stealing audio focus) so Android 12–15 Media Player & Bluetooth AVRCP stay locked onto Bluerics while Spotify plays",
-                    checked = settings.silentAudioPulse,
-                    onCheckedChange = onSilentAudioPulseChange,
-                )
-                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-
-                ToggleRow(
-                    title = "Legacy metachanged Broadcast",
-                    subtitle = "Also emit com.android.music.metachanged intents for older aftermarket head units and smartwatches",
-                    checked = settings.sendLegacyBroadcast,
-                    onCheckedChange = onLegacyBroadcastChange,
-                )
-                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-
-                ToggleRow(
-                    title = "Append Translation in Brackets",
-                    subtitle = "When KuGou KRC or bilingual LRC provides a translation, show it alongside the lyric line",
-                    checked = settings.showTranslationInBracket,
-                    onCheckedChange = onShowTranslationChange,
+        editing?.let { id ->
+            item {
+                val existing = sources.firstOrNull { it.id == id }
+                SourceForm(
+                    initial = existing ?: SmbSourceConfig(
+                        id = id,
+                        name = "",
+                        host = "",
+                        share = "",
+                        directory = "",
+                        username = "",
+                    ),
+                    testResult = testResult,
+                    onTest = { config ->
+                        onClearTestResult()
+                        onTestSource(config)
+                    },
+                    onSave = { config ->
+                        onSaveSource(config)
+                        editing = null
+                    },
+                    onCancel = { editing = null },
                 )
             }
         }
 
-        // 2. Car Display Format Mode
         item {
-            SettingsSectionCard(title = "AVRCP Metadata Layout") {
-                AvrcpFormatMode.entries.forEachIndexed { idx, mode ->
-                    if (idx > 0) HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            SectionCard("Car display") {
+                ToggleRow(
+                    title = "Only when Bluetooth is connected",
+                    subtitle = "Send lyric lines to the car only while a Bluetooth audio device is connected",
+                    checked = settings.bluetoothOnly,
+                    onCheckedChange = onBluetoothOnlyChange,
+                )
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                ToggleRow(
+                    title = "Change track ID on every line",
+                    subtitle = "Makes strict head units re-read the text immediately instead of waiting for the next song",
+                    checked = settings.cycleMediaId,
+                    onCheckedChange = onCycleMediaIdChange,
+                )
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                translationRow(settings, onShowTranslationChange)
+            }
+        }
+
+        item {
+            SectionCard("Car text layout") {
+                AvrcpFormatMode.entries.forEachIndexed { index, mode ->
+                    if (index > 0) HorizontalDivider(Modifier.padding(vertical = 4.dp))
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -146,77 +189,38 @@ fun SettingsScreen(
                             .padding(vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        RadioButton(
-                            selected = settings.avrcpFormatMode == mode,
-                            onClick = { onFormatModeChange(mode) },
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = mode.displayName,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
-                            )
-                            Text(
-                                text = mode.previewDescription,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                        RadioButton(selected = settings.avrcpFormatMode == mode, onClick = { onFormatModeChange(mode) })
+                        Spacer(Modifier.width(6.dp))
+                        Column {
+                            Text(mode.displayName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            Text(mode.previewDescription, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
             }
         }
 
-        // 3. Timing & Line Length Tuning
         item {
-            SettingsSectionCard(title = "Bluetooth Timing & Display Width") {
-                val offsetSign = if (settings.globalOffsetMs > 0) "+" else ""
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text("Global Bluetooth Audio Delay", style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        text = "${offsetSign}${settings.globalOffsetMs} ms",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontFamily = FontFamily.Monospace,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
+            SectionCard("Timing and line length") {
+                val sign = if (settings.globalOffsetMs > 0) "+" else ""
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Global Bluetooth delay", style = MaterialTheme.typography.bodyMedium)
+                    Text("$sign${settings.globalOffsetMs} ms", fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.primary)
                 }
-                Text(
-                    text = "Shift lyrics earlier (+) or later (-) to match your car stereo's Bluetooth A2DP latency.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
                 Slider(
                     value = settings.globalOffsetMs.toFloat(),
-                    onValueChange = { raw ->
-                        val snapped = (raw / 50f).roundToInt() * 50L
-                        onGlobalOffsetChange(snapped)
-                    },
+                    onValueChange = { raw -> onGlobalOffsetChange((raw / 50f).roundToInt() * 50L) },
                     valueRange = -3000f..3000f,
                 )
-
-                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text("Max Lyric Length", style = MaterialTheme.typography.bodyMedium)
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Max lyric length", style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        text = if (settings.maxLineLength == 0) "Unlimited" else "${settings.maxLineLength} chars",
-                        style = MaterialTheme.typography.bodyMedium,
+                        if (settings.maxLineLength == 0) "Unlimited" else "${settings.maxLineLength} chars",
                         fontFamily = FontFamily.Monospace,
                         color = MaterialTheme.colorScheme.primary,
                     )
                 }
-                Text(
-                    text = "Trim long lyric lines for compact single-line car stereo LCDs (0 = unlimited).",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
                 Slider(
                     value = settings.maxLineLength.toFloat(),
                     onValueChange = { raw ->
@@ -228,148 +232,37 @@ fun SettingsScreen(
             }
         }
 
-        // 4. Lyrics Providers Priority & Attribution
         item {
-            SettingsSectionCard(title = "Lyrics Providers & Priority") {
+            SectionCard("Lyrics sources") {
                 Text(
-                    text = "Bluerics queries enabled providers from top to bottom until synced lyrics are found.",
+                    "Providers are tried from top to bottom until synced lyrics are found.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Spacer(modifier = Modifier.height(8.dp))
-
+                Spacer(Modifier.height(8.dp))
                 settings.providerOrder.forEachIndexed { index, provider ->
-                    if (index > 0) HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                    if (index > 0) HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = "${index + 1}. ${provider.displayName}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                                    contentDescription = "Open ${provider.displayName}",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier
-                                        .size(15.dp)
-                                        .clickable {
-                                            runCatching {
-                                                context.startActivity(
-                                                    Intent(Intent.ACTION_VIEW, Uri.parse(provider.attributionUrl))
-                                                )
-                                            }
-                                        },
-                                )
-                            }
-                            Text(
-                                text = provider.description,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            Text("${index + 1}. ${provider.displayName}", fontWeight = FontWeight.SemiBold)
+                            Text(provider.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-
-                        IconButton(
-                            onClick = { onMoveProvider(provider, -1) },
-                            enabled = index > 0,
-                        ) {
-                            Icon(Icons.Rounded.ArrowUpward, contentDescription = "Move up", modifier = Modifier.size(18.dp))
+                        IconButton(onClick = { onMoveProvider(provider, -1) }, enabled = index > 0) {
+                            Icon(Icons.Rounded.ArrowUpward, "Move up", Modifier.size(18.dp))
                         }
-                        IconButton(
-                            onClick = { onMoveProvider(provider, +1) },
-                            enabled = index < settings.providerOrder.lastIndex,
-                        ) {
-                            Icon(Icons.Rounded.ArrowDownward, contentDescription = "Move down", modifier = Modifier.size(18.dp))
+                        IconButton(onClick = { onMoveProvider(provider, +1) }, enabled = index < settings.providerOrder.lastIndex) {
+                            Icon(Icons.Rounded.ArrowDownward, "Move down", Modifier.size(18.dp))
                         }
-                        Switch(
-                            checked = provider in settings.enabledProviders,
-                            onCheckedChange = { onToggleProvider(provider) },
-                        )
+                        Switch(checked = provider in settings.enabledProviders, onCheckedChange = { onToggleProvider(provider) })
                     }
                 }
-
-                HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
+                HorizontalDivider(Modifier.padding(vertical = 10.dp))
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Column {
-                        Text("Offline Lyrics Cache", style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            text = "$cachedCount cached tracks stored locally",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        Text("Offline lyrics cache")
+                        Text("$cachedCount tracks cached", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    OutlinedButton(onClick = onClearCache) {
-                        Icon(Icons.Rounded.DeleteOutline, null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Clear")
-                    }
-                }
-            }
-        }
-
-        // 5. Supported Music Apps
-        item {
-            SettingsSectionCard(title = "Monitored Music Apps") {
-                ToggleRow(
-                    title = "Monitor All Music & Media Apps",
-                    subtitle = "Automatically supports Spotify, YouTube Music, Apple Music, Tidal, Poweramp, and any other Android MediaSession player",
-                    checked = settings.monitorAllMusicApps,
-                    onCheckedChange = onMonitorAllAppsChange,
-                )
-
-                if (!settings.monitorAllMusicApps) {
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-                    KnownMusicApps.presets.forEach { preset ->
-                        val isInstalled = preset.packageName in installedSet
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onToggleAllowedPackage(preset.packageName) }
-                                .padding(vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Checkbox(
-                                checked = preset.packageName in settings.allowedPackages,
-                                onCheckedChange = { onToggleAllowedPackage(preset.packageName) },
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = preset.displayName,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                                Text(
-                                    text = preset.packageName,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            if (isInstalled) {
-                                Surface(
-                                    color = MaterialTheme.colorScheme.secondaryContainer,
-                                    shape = RoundedCornerShape(6.dp),
-                                ) {
-                                    Text(
-                                        text = "Installed",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    OutlinedButton(onClick = onClearCache) { Text("Clear") }
                 }
             }
         }
@@ -377,52 +270,145 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SettingsSectionCard(
-    title: String,
-    content: @Composable () -> Unit,
+private fun translationRow(settings: BluericsSettings, onChange: (Boolean) -> Unit) {
+    ToggleRow(
+        title = "Show translation in brackets",
+        subtitle = "When a provider has a translation, show it after the lyric line",
+        checked = settings.showTranslationInBracket,
+        onCheckedChange = onChange,
+    )
+}
+
+@Composable
+private fun SourceForm(
+    initial: SmbSourceConfig,
+    testResult: SmbTestResult?,
+    onTest: (SmbSourceConfig) -> Unit,
+    onSave: (SmbSourceConfig) -> Unit,
+    onCancel: () -> Unit,
 ) {
+    var name by remember { mutableStateOf(initial.name) }
+    var host by remember { mutableStateOf(initial.host) }
+    var share by remember { mutableStateOf(initial.share) }
+    var directory by remember { mutableStateOf(initial.directory) }
+    var username by remember { mutableStateOf(initial.username) }
+    var password by remember { mutableStateOf("") }
+    var anonymous by remember { mutableStateOf(initial.anonymous) }
+
+    fun build() = initial.copy(
+        name = name.trim(),
+        host = host.trim(),
+        share = share.trim().trim('/'),
+        directory = directory.trim().ifBlank { "/" },
+        username = username.trim(),
+        password = password,
+        anonymous = anonymous,
+    )
+
+    SectionCard(if (initial.name.isBlank()) "Add SMB source" else "Edit SMB source") {
+        OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = host,
+            onValueChange = { host = it },
+            label = { Text("Server address, e.g. 192.168.1.20") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            keyboardType = KeyboardType.Uri,
+        )
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(value = share, onValueChange = { share = it }, label = { Text("Share name, e.g. Music") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = directory,
+            onValueChange = { directory = it },
+            label = { Text("Folder inside the share, e.g. / or /华语") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = username,
+                onValueChange = { username = it },
+                label = { Text("Username") },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                enabled = !anonymous,
+            )
+            Spacer(Modifier.width(8.dp))
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = anonymous, onCheckedChange = { anonymous = it })
+                    Text("Guest", style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = password,
+            onValueChange = { password = it },
+            label = { Text(if (initial.name.isBlank()) "Password" else "Password (leave empty to keep)") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            enabled = !anonymous,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardType = KeyboardType.Password,
+        )
+
+        testResult?.let { result ->
+            Spacer(Modifier.height(8.dp))
+            val (color, text) = when (result) {
+                is SmbTestResult.Success -> MaterialTheme.colorScheme.primary to "Connection OK"
+                is SmbTestResult.Failure -> MaterialTheme.colorScheme.error to result.reason
+            }
+            Text(text, color = color, style = MaterialTheme.typography.bodySmall)
+        }
+
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                onClick = { onTest(build()) },
+                enabled = host.isNotBlank() && share.isNotBlank(),
+            ) { Text("Test connection") }
+            Button(
+                onClick = { onSave(build()) },
+                enabled = host.isNotBlank() && share.isNotBlank() && (anonymous || username.isNotBlank()),
+            ) { Text("Save") }
+            OutlinedButton(onClick = onCancel) { Text("Cancel") }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "The password is stored encrypted on this phone.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun SectionCard(title: String, content: @Composable () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(modifier = Modifier.height(10.dp))
+            Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(10.dp))
             content()
         }
     }
 }
 
 @Composable
-private fun ToggleRow(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+private fun ToggleRow(title: String, subtitle: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Spacer(modifier = Modifier.width(10.dp))
+        Spacer(Modifier.width(10.dp))
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }

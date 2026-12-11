@@ -1,21 +1,16 @@
 package com.bluerics.app
 
-import android.Manifest
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BluetoothAudio
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -25,23 +20,18 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.bluerics.app.media.BluericsNotificationListenerService
 import com.bluerics.app.ui.BluericsViewModel
+import com.bluerics.app.ui.screens.FolderScreen
+import com.bluerics.app.ui.screens.LyricsSearchScreen
 import com.bluerics.app.ui.screens.NowPlayingScreen
-import com.bluerics.app.ui.screens.SearchSimulatorScreen
 import com.bluerics.app.ui.screens.SettingsScreen
 import com.bluerics.app.ui.theme.BluericsTheme
 
@@ -58,55 +48,29 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BluericsAppRoot(
     vm: BluericsViewModel = viewModel(),
 ) {
-    val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-
-    val liveState by vm.liveState.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
-    val albumArt by vm.albumArt.collectAsStateWithLifecycle()
-    val permissions by vm.permissions.collectAsStateWithLifecycle()
+    val lyrics by vm.lyrics.collectAsStateWithLifecycle()
+    val playback by vm.playback.collectAsStateWithLifecycle()
+    val browser by vm.browser.collectAsStateWithLifecycle()
+    val sources by vm.sources.collectAsStateWithLifecycle()
+    val testResult by vm.testResult.collectAsStateWithLifecycle()
+    val cacheCount by vm.cacheCount.collectAsStateWithLifecycle()
     val searchState by vm.searchState.collectAsStateWithLifecycle()
-    val cachedCount by vm.cachedCount.collectAsStateWithLifecycle()
 
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
 
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-        onResult = { vm.refreshPermissionsAndState() },
-    )
-
-    val bluetoothPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-        onResult = { vm.refreshPermissionsAndState() },
-    )
-
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                vm.refreshPermissionsAndState()
-                vm.refreshCacheCount()
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
+    val bluetooth by vm.bluetooth.collectAsStateWithLifecycle()
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = {
-                    Text(
-                        text = "Bluerics",
-                        fontWeight = FontWeight.ExtraBold,
-                    )
-                },
+                title = { Text("Lan Lyrics", fontWeight = FontWeight.ExtraBold) },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
                 ),
@@ -117,95 +81,88 @@ private fun BluericsAppRoot(
                 NavigationBarItem(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
-                    icon = { Icon(Icons.Rounded.BluetoothAudio, contentDescription = null) },
-                    label = { Text("Now Playing") },
+                    icon = { Icon(Icons.Rounded.Folder, contentDescription = null) },
+                    label = { Text("Folders") },
                 )
                 NavigationBarItem(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    icon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                    label = { Text("Search & Test") },
+                    icon = { Icon(Icons.Rounded.MusicNote, contentDescription = null) },
+                    label = { Text("Now playing") },
                 )
                 NavigationBarItem(
                     selected = selectedTab == 2,
-                    onClick = {
-                        selectedTab = 2
-                        vm.refreshCacheCount()
-                    },
+                    onClick = { selectedTab = 3 },
+                    icon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    label = { Text("Lyrics") },
+                )
+                NavigationBarItem(
+                    selected = selectedTab == 3,
+                    onClick = { selectedTab = 2 },
                     icon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
                     label = { Text("Settings") },
                 )
             }
         },
     ) { innerPadding ->
-        Box(
+        androidx.compose.foundation.layout.Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
             when (selectedTab) {
-                0 -> NowPlayingScreen(
-                    liveState = liveState,
-                    settings = settings,
-                    albumArt = albumArt,
-                    permissions = permissions,
-                    onOpenNotificationAccess = {
-                        runCatching {
-                            context.startActivity(
-                                BluericsNotificationListenerService.openNotificationAccessSettingsIntent()
-                            )
-                        }
-                    },
-                    onRequestPostNotifications = {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        }
-                    },
-                    onRequestBluetoothConnect = {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                            bluetoothPermissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
-                        }
-                    },
-                    onToggleService = vm::setServiceEnabled,
-                    onToggleBluetoothOnly = vm::setBluetoothOnly,
-                    onSwitchProvider = vm::refetchWithProvider,
-                    onNudgeOffset = vm::nudgeTrackOffset,
-                    onResetOffset = vm::resetTrackOffset,
-                    onSeekTo = vm::seekTo,
-                    onToggleSimPlayPause = vm::toggleSimulationPlayPause,
-                    onStopSimulation = vm::stopSimulation,
-                    onStartDemo = { vm.startBuiltInDemo(onStarted = {}) },
+                0 -> FolderScreen(
+                    state = browser,
+                    onOpenFolder = vm::openFolder,
+                    onGoUp = vm::goUp,
+                    onPlay = vm::playFile,
+                    onPlayAll = vm::playAll,
+                    onRefresh = vm::refresh,
+                    onFilterChange = vm::setFilter,
+                    onAddSource = { selectedTab = 3 },
                 )
 
-                1 -> SearchSimulatorScreen(
-                    searchState = searchState,
+                1 -> NowPlayingScreen(
+                    lyrics = lyrics,
+                    playback = playback,
+                    bluetoothConnected = bluetooth.isConnected,
+                    bluetoothName = bluetooth.deviceName,
+                    onPlayPause = vm::playPause,
+                    onNext = vm::next,
+                    onPrevious = vm::previous,
+                    onSeekTo = vm::seekTo,
+                    onNudgeOffset = vm::nudgeOffset,
+                    onResetOffset = vm::resetOffset,
+                    onRetryProvider = vm::retryLyricsWith,
+                )
+
+                2 -> LyricsSearchScreen(
+                    state = searchState,
                     onQueryChange = vm::updateSearchQuery,
                     onToggleProvider = vm::toggleSearchProvider,
                     onSearch = vm::executeSearch,
-                    onSimulateCandidate = { cand ->
-                        vm.simulateCandidate(cand) { selectedTab = 0 }
-                    },
-                    onStartBuiltInDemo = {
-                        vm.startBuiltInDemo { selectedTab = 0 }
-                    },
+                    onApply = vm::applyCandidate,
                 )
 
-                2 -> SettingsScreen(
+                3 -> SettingsScreen(
                     settings = settings,
-                    cachedCount = cachedCount,
+                    sources = sources,
+                    testResult = testResult,
+                    cachedCount = cacheCount,
+                    onSaveSource = vm::saveSource,
+                    onDeleteSource = vm::deleteSource,
+                    onTestSource = vm::testSource,
+                    onClearTestResult = vm::clearTestResult,
+                    onOpenSource = vm::openSource,
                     onBluetoothOnlyChange = vm::setBluetoothOnly,
                     onFormatModeChange = vm::setAvrcpFormatMode,
                     onCycleMediaIdChange = vm::setCycleMediaId,
-                    onSilentAudioPulseChange = vm::setSilentAudioPulse,
-                    onLegacyBroadcastChange = vm::setSendLegacyBroadcast,
-                    onShowTranslationChange = vm::setShowTranslationInBracket,
+                    onShowTranslationChange = vm::setShowTranslation,
                     onMaxLineLengthChange = vm::setMaxLineLength,
                     onGlobalOffsetChange = vm::setGlobalOffsetMs,
                     onToggleProvider = vm::toggleProviderEnabled,
                     onMoveProvider = vm::moveProvider,
                     onClearCache = vm::clearLyricsCache,
-                    onMonitorAllAppsChange = vm::setMonitorAllMusicApps,
-                    onToggleAllowedPackage = vm::toggleAllowedPackage,
                 )
             }
         }
