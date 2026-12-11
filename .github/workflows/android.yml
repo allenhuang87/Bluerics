@@ -42,12 +42,24 @@ jobs:
       - name: Build the debug APK
         run: ./gradlew assembleDebug --no-daemon --console=plain 2>&1 | tee build.log
 
+      - name: Locate the APK
+        run: |
+          mkdir -p out
+          apk=$(find app/build/outputs -name "*.apk" -type f | head -n 1)
+          if [ -z "$apk" ]; then
+            echo "No APK was produced. Files under app/build/outputs:"
+            find app/build/outputs -type f | head -n 50
+            exit 1
+          fi
+          echo "APK: $apk ($(du -h "$apk" | cut -f1))"
+          cp "$apk" out/LanLyrics-debug.apk
+
       - name: Upload the APK
-        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: LanLyrics-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: out/LanLyrics-debug.apk
+          if-no-files-found: error
           retention-days: 30
 
       - name: Publish build result
@@ -74,5 +86,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: build-logs
-          path: "*.log"
+          path: |
+            *.log
+            app/build/reports/tests/testDebugUnitTest/**
           retention-days: 30
+          if-no-files-found: ignore
