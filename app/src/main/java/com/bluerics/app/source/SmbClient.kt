@@ -3,7 +3,9 @@ package com.bluerics.app.source
 import com.hierynomus.msdtyp.AccessMask
 import com.hierynomus.msfscc.FileAttributes
 import com.hierynomus.mssmb2.SMBApiException
+import com.hierynomus.mssmb2.SMB2CreateDisposition
 import com.hierynomus.mssmb2.SMB2Dialect
+import com.hierynomus.mssmb2.SMB2ShareAccess
 import com.hierynomus.smbj.SMBClient
 import com.hierynomus.smbj.SmbConfig
 import com.hierynomus.smbj.auth.AuthenticationContext
@@ -81,7 +83,7 @@ class SmbClient(
             val name = info.fileName
             if (name == "." || name == "..") continue
             val childPath = joinPath(normalized, name)
-            val isDir = info.fileAttributes and FileAttributes.FILE_ATTRIBUTE_DIRECTORY != 0L
+            val isDir = info.fileAttributes and FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value != 0L
             if (isDir) {
                 if (!name.startsWith(".")) folders += SmbEntry(name, childPath, isDirectory = true)
             } else {
@@ -99,7 +101,14 @@ class SmbClient(
         val disk = ensureConnected()
         val normalized = normalize(path)
         val file = try {
-            disk.openFile(normalized, EnumSet.of(AccessMask.FILE_READ_DATA, AccessMask.FILE_READ_ATTRIBUTES), null)
+            disk.openFile(
+                normalized,
+                EnumSet.of(AccessMask.FILE_READ_DATA, AccessMask.FILE_READ_ATTRIBUTES),
+                null,
+                SMB2ShareAccess.ALL,
+                SMB2CreateDisposition.FILE_OPEN,
+                null,
+            )
         } catch (e: Exception) {
             throw translate(e)
         }
@@ -159,7 +168,7 @@ private class SmbOpenFileImpl(private val file: File) : SmbOpenFile {
         if (length == 0) return 0
         if (offset >= size) return -1
         val max = minOf(length.toLong(), size - offset).toInt()
-        val read = file.read(offset, dest, destOffset, max)
+        val read = file.read(dest, offset, destOffset, max)
         return if (read <= 0) -1 else read
     }
 

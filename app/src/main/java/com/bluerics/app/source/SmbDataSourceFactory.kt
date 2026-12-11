@@ -2,20 +2,16 @@ package com.bluerics.app.source
 
 import android.net.Uri
 import androidx.media3.datasource.DataSource
-import androidx.media3.datasource.DataSourceFactory
 
 /**
  * Creates [SmbDataSource] instances. Media3 may open several sources in parallel
- * (for example while preloading the next track), so every call returns a new instance
- * that shares the same [SmbFileReader].
+ * (for example while preloading the next track), so every call returns a new instance.
  */
 class SmbDataSourceFactory(
     private val readerProvider: () -> SmbFileReader,
-) : DataSourceFactory {
+) : DataSource.Factory {
 
     override fun createDataSource(): DataSource = SmbDataSource(readerProvider())
-
-    override fun setContentType(contentType: Int) = Unit
 }
 
 /** Builds and parses the custom URIs used to address a track on an SMB share. */

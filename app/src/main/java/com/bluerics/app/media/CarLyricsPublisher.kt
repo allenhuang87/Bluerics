@@ -41,7 +41,7 @@ class CarLyricsPublisher(
         val original = player.currentMediaItem ?: return false
         if (index < 0) return false
 
-        val metadata = MediaMetadata.Builder(original.mediaMetadata)
+        val metadata = original.mediaMetadata.buildUpon()
             .setTitle(payload.title)
             .setArtist(payload.artist)
             .setAlbumTitle(payload.album)
