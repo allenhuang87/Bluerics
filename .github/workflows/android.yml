@@ -45,10 +45,21 @@ jobs:
       - name: Locate the APK
         run: |
           mkdir -p out
-          apk=$(find app/build/outputs -name "*.apk" -type f | head -n 1)
+          apk=$(find "$GITHUB_WORKSPACE" -name "*.apk" -type f -not -path "*/.gradle/*" | head -n 1)
+          {
+            echo "## Build outputs"
+            echo '```'
+            echo "workspace: $GITHUB_WORKSPACE"
+            echo "--- app/build/outputs ---"
+            find app/build/outputs -type f 2>/dev/null | head -n 60 || echo "(no outputs directory)"
+            echo "--- every .apk under the workspace ---"
+            find "$GITHUB_WORKSPACE" -name "*.apk" -type f 2>/dev/null | head -n 20 || true
+            echo "--- tasks that ran in build.log ---"
+            grep -E "^> Task" build.log | tail -n 40
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
           if [ -z "$apk" ]; then
-            echo "No APK was produced. Files under app/build/outputs:"
-            find app/build/outputs -type f | head -n 50
+            echo "No APK was produced."
             exit 1
           fi
           echo "APK: $apk ($(du -h "$apk" | cut -f1))"
@@ -60,6 +71,7 @@ jobs:
           name: LanLyrics-debug
           path: out/LanLyrics-debug.apk
           if-no-files-found: error
+          include-hidden-files: true
           retention-days: 30
 
       - name: Publish build result
