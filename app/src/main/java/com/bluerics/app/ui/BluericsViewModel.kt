@@ -143,6 +143,9 @@ class BluericsViewModel(application: Application) : AndroidViewModel(application
         return if (query.isEmpty()) audio else audio.filter { it.name.contains(query, ignoreCase = true) }
     }
 
+    /** Re-checks the Bluetooth audio device, for example after a permission was granted. */
+    fun refreshBluetooth() = app.bluetoothMonitor.refresh()
+
     fun playPause() = app.playbackController.playPause()
     fun next() = app.playbackController.next()
     fun previous() = app.playbackController.previous()

@@ -73,9 +73,9 @@ class LyricsEngine(
      * Tells the engine that a new track started.
      *
      * @param sourceId the SMB source the track is read from
-     * @param lrcPath  path of a .lrc file next to the song, or null when there is none
+     * @param lrcPaths paths of possible .lrc files next to the song, tried in order
      */
-    fun onTrackChanged(track: TrackInfo, sourceId: String, lrcPath: String?) {
+    fun onTrackChanged(track: TrackInfo, sourceId: String, lrcPaths: List<String> = emptyList()) {
         val key = "$sourceId:${track.cacheKey}"
         if (key == currentKey) return
         currentKey = key
@@ -98,7 +98,7 @@ class LyricsEngine(
         fetchJob = scope.launch {
             val settings = _settings.value
             // 1. A .lrc file that sits next to the song.
-            val local = lrcPath?.let { loadSiblingLyrics(sourceId, it, track) }
+            val local = lrcPaths.firstNotNullOfOrNull { loadSiblingLyrics(sourceId, it, track) }
             // 2. Online providers, in the order the user configured.
             val online = if (local != null) null else lyricsRepository.fetchLyrics(
                 track = track,

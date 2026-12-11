@@ -109,9 +109,15 @@ fun NowPlayingScreen(
         val progress = if (playback.durationMs > 0L) {
             (playback.positionMs.toFloat() / playback.durationMs.toFloat()).coerceIn(0f, 1f)
         } else 0f
+        var dragging by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Float?>(null) }
         Slider(
-            value = progress,
-            onValueChange = { value -> if (playback.durationMs > 0L) onSeekTo((value * playback.durationMs).toLong()) },
+            value = dragging ?: progress,
+            onValueChange = { dragging = it },
+            onValueChangeFinished = {
+                val value = dragging
+                if (value != null && playback.durationMs > 0L) onSeekTo((value * playback.durationMs).toLong())
+                dragging = null
+            },
         )
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(formatMs(playback.positionMs), style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)

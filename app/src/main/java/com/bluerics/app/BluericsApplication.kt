@@ -65,9 +65,6 @@ class BluericsApplication : Application() {
     lateinit var mainActivityPendingIntent: PendingIntent
         private set
 
-    /** Folder contents seen so far, keyed by "sourceId:path". Used to find sibling .lrc files. */
-    private val listingCache = ConcurrentHashMap<String, List<SmbEntry>>()
-
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val readers = ConcurrentHashMap<String, SmbClient>()
 
@@ -135,7 +132,7 @@ class BluericsApplication : Application() {
         }
     }
 
-    /** Lists a folder on [sourceId] and caches the result so sibling .lrc files can be found. */
+    /** Lists a folder on [sourceId]. */
     fun listFolder(sourceId: String, path: String, onDone: (Result<List<SmbEntry>>) -> Unit) {
         appScope.launch {
             val result = runCatching {
@@ -143,7 +140,6 @@ class BluericsApplication : Application() {
                 val listing = reader.list(path)
                 listing.folders + listing.files
             }
-            listingCache["$sourceId:$path"] = result.getOrNull().orEmpty()
             withContext(Dispatchers.Main) { onDone(result) }
         }
     }
@@ -220,10 +216,11 @@ class BluericsApplication : Application() {
         setActiveSource(parsed.sourceId)
 
         // Keep the item as it was before any lyric line replaced its title.
-        originalItem = mediaItem.buildUpon()
+        val original = mediaItem.buildUpon()
             .setMediaId(mediaIdWithoutLine(mediaItem.mediaId))
             .build()
-        carPublisher?.onTrackStarted(originalItem!!)
+        originalItem = original
+        carPublisher?.onTrackStarted(original)
 
         val fileName = parsed.path.substringAfterLast('/')
         val info = com.bluerics.app.model.TrackInfo(
@@ -231,12 +228,13 @@ class BluericsApplication : Application() {
             artist = mediaItem.mediaMetadata.artist?.toString().orEmpty(),
             durationMs = servicePlayer?.duration?.takeIf { it > 0L } ?: 0L,
         )
-        // A .lrc with the same name as the song, in the same folder.
+        // A .lrc with the same name as the song, in the same folder. Whether the file exists
+        // is checked when the lyrics are loaded.
         val folder = parsed.path.substringBeforeLast('/', "")
-        val lrcPath = listingCache["${parsed.sourceId}:$folder"]
-            ?.firstOrNull { entry -> !entry.isDirectory && entry.name in MusicFiles.lyricsFileNames(fileName) }
-            ?.path
-        lyricsEngine.onTrackChanged(info, parsed.sourceId, lrcPath)
+        val lrcCandidates = MusicFiles.lyricsFileNames(fileName).map { name ->
+            com.bluerics.app.source.SmbClient.joinPath(folder, name)
+        }
+        lyricsEngine.onTrackChanged(info, parsed.sourceId, lrcCandidates)
     }
 
     /** Media ids get a "#<n>" suffix while lyrics are pushed; strip it to get the original back. */
