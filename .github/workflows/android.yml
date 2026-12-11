@@ -31,15 +31,48 @@ jobs:
       - name: Grant execute permission to the Gradle wrapper
         run: chmod +x gradlew
 
+      # Anonymous visitors cannot download job logs. Publish the compiler output as a step
+      # summary so build errors stay readable without signing in.
+      - name: Compile Kotlin sources
+        run: ./gradlew compileDebugKotlin --no-daemon --console=plain 2>&1 | tee compile.log
+
       - name: Run unit tests
-        run: ./gradlew testDebugUnitTest --no-daemon
+        run: ./gradlew testDebugUnitTest --no-daemon --console=plain 2>&1 | tee tests.log
 
       - name: Build the debug APK
-        run: ./gradlew assembleDebug --no-daemon
+        run: ./gradlew assembleDebug --no-daemon --console=plain 2>&1 | tee build.log
 
       - name: Upload the APK
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: LanLyrics-debug
           path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
+
+      - name: Publish build result
+        if: always()
+        run: |
+          {
+            echo "# Build result"
+            echo
+            echo "Status: ${{ job.status }}"
+            echo
+            for f in compile.log tests.log build.log; do
+              if [ -f "$f" ]; then
+                echo "## $f"
+                echo '```'
+                # Kotlin prints each error as a "file:line" line followed by "e: message".
+                grep -B1 -E "^e: |^w: .*unused|FAILED|What went wrong|Execution failed|Caused by:|Unresolved reference" "$f" | head -n 160 || true
+                echo '```'
+              fi
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: "*.log"
           retention-days: 30
