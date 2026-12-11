@@ -9,6 +9,9 @@ on:
 
 permissions:
   contents: read
+  # Needed to publish the compiler output as an annotation, which anyone can read without
+  # signing in. Job logs themselves are only visible to the repository owner.
+  checks: write
 
 jobs:
   build:
@@ -31,35 +34,24 @@ jobs:
       - name: Grant execute permission to the Gradle wrapper
         run: chmod +x gradlew
 
-      # Anonymous visitors cannot download job logs. Publish the compiler output as a step
-      # summary so build errors stay readable without signing in.
+      # Each Gradle call writes its own log. The exit code is Gradle's own: the output is
+      # redirected to a file instead of being piped, so a failure fails the step.
       - name: Compile Kotlin sources
-        run: ./gradlew compileDebugKotlin --no-daemon --console=plain 2>&1 | tee compile.log
+        run: ./gradlew compileDebugKotlin --no-daemon --console=plain > compile.log 2>&1
 
       - name: Run unit tests
-        run: ./gradlew testDebugUnitTest --no-daemon --console=plain 2>&1 | tee tests.log
+        run: ./gradlew testDebugUnitTest --no-daemon --console=plain > tests.log 2>&1
 
       - name: Build the debug APK
-        run: ./gradlew assembleDebug --no-daemon --console=plain 2>&1 | tee build.log
+        run: ./gradlew assembleDebug --no-daemon --console=plain > build.log 2>&1
 
       - name: Locate the APK
         run: |
           mkdir -p out
-          apk=$(find "$GITHUB_WORKSPACE" -name "*.apk" -type f -not -path "*/.gradle/*" | head -n 1)
-          {
-            echo "## Build outputs"
-            echo '```'
-            echo "workspace: $GITHUB_WORKSPACE"
-            echo "--- app/build/outputs ---"
-            find app/build/outputs -type f 2>/dev/null | head -n 60 || echo "(no outputs directory)"
-            echo "--- every .apk under the workspace ---"
-            find "$GITHUB_WORKSPACE" -name "*.apk" -type f 2>/dev/null | head -n 20 || true
-            echo "--- tasks that ran in build.log ---"
-            grep -E "^> Task" build.log | tail -n 40
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          apk=$(find app/build/outputs -name "*.apk" -type f | head -n 1)
           if [ -z "$apk" ]; then
-            echo "No APK was produced."
+            echo "No APK was produced. Files under app/build/outputs:"
+            find app/build/outputs -type f 2>/dev/null | head -n 60
             exit 1
           fi
           echo "APK: $apk ($(du -h "$apk" | cut -f1))"
@@ -71,27 +63,32 @@ jobs:
           name: LanLyrics-debug
           path: out/LanLyrics-debug.apk
           if-no-files-found: error
-          include-hidden-files: true
           retention-days: 30
 
-      - name: Publish build result
+      # Kotlin reports each error as a "file:line" line followed by an "e: message" line.
+      # Print them in the "::error" format so GitHub shows them as annotations on the run page.
+      - name: Report compiler errors
         if: always()
         run: |
           {
-            echo "# Build result"
-            echo
-            echo "Status: ${{ job.status }}"
-            echo
+            echo "## Compiler output"
+            echo '```'
             for f in compile.log tests.log build.log; do
-              if [ -f "$f" ]; then
-                echo "## $f"
-                echo '```'
-                # Kotlin prints each error as a "file:line" line followed by "e: message".
-                grep -B1 -E "^e: |^w: .*unused|FAILED|What went wrong|Execution failed|Caused by:|Unresolved reference" "$f" | head -n 160 || true
-                echo '```'
-              fi
+              [ -f "$f" ] || continue
+              echo "--- $f ---"
+              grep -B1 -E "^e: |FAILED|What went wrong|Execution failed|Caused by:|Unresolved reference|tests completed" "$f" | head -n 80 || true
             done
+            echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+          grep -h -B1 -E "^e: " compile.log tests.log build.log 2>/dev/null \
+            | grep -E "^e: |\.kt:[0-9]+:[0-9]+" \
+            | sed -E 's#^e: (file://)?([^ ]+\.kt):([0-9]+):([0-9]+) #::error file=\2,line=\3,col=\4::#' \
+            | head -n 40 || true
+
+          if ! [ -f out/LanLyrics-debug.apk ]; then
+            echo "::error title=Build failed::The APK was not produced. See the compiler output in the job summary."
+          fi
 
       - name: Upload build logs
         if: always()
