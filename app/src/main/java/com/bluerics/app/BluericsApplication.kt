@@ -109,7 +109,9 @@ class BluericsApplication : Application() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        smbDataSourceFactory = SmbDataSourceFactory { readerFor(activeSourceId) }
+        smbDataSourceFactory = SmbDataSourceFactory {
+            readerFor(activeSourceId) ?: throw IllegalStateException("No SMB source is selected")
+        }
         playbackController = PlaybackController(this)
         lyricsEngine = LyricsEngine(lyricsRepository, settingsRepository) { readerFor(it) }
 
