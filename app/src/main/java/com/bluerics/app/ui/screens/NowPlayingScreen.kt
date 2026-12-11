@@ -39,6 +39,10 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -109,7 +113,7 @@ fun NowPlayingScreen(
         val progress = if (playback.durationMs > 0L) {
             (playback.positionMs.toFloat() / playback.durationMs.toFloat()).coerceIn(0f, 1f)
         } else 0f
-        var dragging by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Float?>(null) }
+        var dragging by remember { mutableStateOf<Float?>(null) }
         Slider(
             value = dragging ?: progress,
             onValueChange = { dragging = it },

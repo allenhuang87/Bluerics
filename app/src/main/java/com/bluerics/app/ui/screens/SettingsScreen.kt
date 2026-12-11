@@ -314,7 +314,7 @@ private fun SourceForm(
             label = { Text("Server address, e.g. 192.168.1.20") },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            keyboardType = KeyboardType.Uri,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
         )
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(value = share, onValueChange = { share = it }, label = { Text("Share name, e.g. Music") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
@@ -353,7 +353,7 @@ private fun SourceForm(
             singleLine = true,
             enabled = !anonymous,
             visualTransformation = PasswordVisualTransformation(),
-            keyboardType = KeyboardType.Password,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
         )
 
         testResult?.let { result ->
