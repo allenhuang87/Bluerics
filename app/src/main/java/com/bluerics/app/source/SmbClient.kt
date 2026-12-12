@@ -21,8 +21,11 @@ import java.util.concurrent.TimeUnit
 /**
  * SMB2/SMB3 reader built on smbj. One instance serves one [SmbSourceConfig].
  *
- * The connection is opened lazily and reused until [close] is called. Reads are synchronous
- * because Media3 calls them from its own loading thread.
+ * An anonymous source first tries a true anonymous SMB session and then falls back to the
+ * Guest account, which is what most passwordless Windows shares expect. Other sources use
+ * normal NTLM username/password authentication.
+ *
+ * The connection is opened lazily and reused until [close] is called.
  */
 class SmbClient(
     private val config: SmbSourceConfig,
@@ -37,43 +40,65 @@ class SmbClient(
     private val client: SMBClient by lazy {
         SMBClient(
             SmbConfig.builder()
-                .withTimeout(15, TimeUnit.SECONDS)
-                .withSoTimeout(20, TimeUnit.SECONDS)
                 .withDialects(SMB2Dialect.SMB_2_0_2, SMB2Dialect.SMB_2_1, SMB2Dialect.SMB_3_1_1)
+                .withTimeout(20, TimeUnit.SECONDS)
+                .withSoTimeout(20, TimeUnit.SECONDS)
+                .withSigningRequired(false)
                 .build()
         )
     }
+
+    /** Authentication choices for this source, tried in order. */
+    private fun authenticationContexts(): List<AuthenticationContext> =
+        if (config.anonymous) {
+            listOf(AuthenticationContext.anonymous(), AuthenticationContext.guest())
+        } else {
+            listOf(
+                AuthenticationContext(
+                    config.username.ifBlank { "guest" },
+                    password.orEmpty().toCharArray(),
+                    null,
+                )
+            )
+        }
 
     private fun ensureConnected(): DiskShare {
         synchronized(lock) {
             val existing = share
             if (existing != null && existing.isConnected) return existing
             closeQuietly()
-            val auth = if (config.anonymous) {
-                AuthenticationContext.anonymous()
-            } else {
-                AuthenticationContext(
-                    config.username.ifBlank { "guest" },
-                    password.orEmpty().toCharArray(),
-                    null,
-                )
+
+            var lastError: Exception? = null
+            for (auth in authenticationContexts()) {
+                var conn: Connection? = null
+                var sess: Session? = null
+                var disk: DiskShare? = null
+                try {
+                    conn = client.connect(config.host, config.port)
+                    sess = conn.authenticate(auth)
+                    disk = sess.connectShare(config.share) as? DiskShare
+                        ?: throw SmbException("Share \"${config.share}\" is not a disk share")
+                    connection = conn
+                    session = sess
+                    share = disk
+                    return disk
+                } catch (e: Exception) {
+                    lastError = e
+                    // A failed anonymous/Guest attempt must not leave a half-open session behind.
+                    runCatching { disk?.close() }
+                    runCatching { sess?.close() }
+                    runCatching { conn?.close() }
+                }
             }
-            val conn = client.connect(config.host, config.port)
-            val sess = conn.authenticate(auth)
-            val disk = sess.connectShare(config.share) as? DiskShare
-                ?: throw SmbException("Share \"${config.share}\" is not a disk share")
-            connection = conn
-            session = sess
-            share = disk
-            return disk
+            throw translate(lastError ?: SmbException("Cannot connect to ${config.host}"))
         }
     }
 
     override suspend fun list(path: String): SmbListing = withContext(Dispatchers.IO) {
-        val disk = ensureConnected()
+        val diskShare = ensureConnected()
         val normalized = normalize(path)
         val infos = try {
-            disk.list(normalized)
+            diskShare.list(normalized)
         } catch (e: Exception) {
             throw translate(e)
         }
@@ -138,14 +163,14 @@ class SmbClient(
             0xC000006DL, 0xC000006AL -> "Wrong username or password"
             0xC0000034L -> "Folder not found"
             0xC00000BBL -> "Share \"${config.share}\" not found"
-            0xC0000022L -> "Access denied. Check the account permissions."
+            0xC0000022L -> "Access denied. Check the account permissions or enable anonymous access on the server."
             else -> api.message ?: "SMB error"
         }
         return SmbException(message, api)
     }
 
     companion object {
-        /** Normalizes a path to the form "/a/b" without a trailing slash. */
+        /** Normalizes a path to the form "/a/b" without a trailing slash; the share root is "". */
         fun normalize(path: String): String {
             val cleaned = path.trim().replace('\\', '/')
             if (cleaned.isEmpty() || cleaned == "/") return ""

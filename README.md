@@ -24,12 +24,20 @@ and the Bluetooth lyrics code come from Bluerics; the SMB browsing and playback 
 ## Setup
 
 1. Go to **Settings** and tap **Add SMB source**.
-2. Fill in the server address (for example `192.168.1.20`), the share name (for example `Music`)
-   and the folder (for example `/` or `/华语`). Add the user name and password, or tick **Guest**
-   for a share without a password.
+2. Fill in the server address (for example `192.168.3.122`), the share name (for example `Music`)
+   and the folder (for example `/` or `/华语`). Add the user name and password, or tick
+   **Anonymous** for a share without a password.
 3. Tap **Test connection**, then **Save**.
 4. Open **Folders**, browse to an album and tap a song. The whole folder becomes the play queue.
 5. Connect the phone to the car. The **Now playing** tab shows what the car display receives.
+
+### Anonymous access
+
+If your NAS or Windows share allows guest access, tick **Anonymous** and leave the user name and
+password empty. The app first tries a true anonymous SMB session and then falls back to the Guest
+account, so it works with most passwordless shares. For example, with a share at
+`192.168.3.122`, set the server address to `192.168.3.122`, tick **Anonymous**, enter the share
+name and folder, then tap **Test connection**.
 
 ## Settings worth knowing
 

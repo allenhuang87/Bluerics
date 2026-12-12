@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
@@ -48,7 +49,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.bluerics.app.model.AvrcpFormatMode
@@ -242,7 +242,7 @@ fun SettingsScreen(
                 Spacer(Modifier.height(8.dp))
                 settings.providerOrder.forEachIndexed { index, provider ->
                     if (index > 0) HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("${index + 1}. ${provider.displayName}", fontWeight = FontWeight.SemiBold)
                             Text(provider.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -311,7 +311,7 @@ private fun SourceForm(
         OutlinedTextField(
             value = host,
             onValueChange = { host = it },
-            label = { Text("Server address, e.g. 192.168.1.20") },
+            label = { Text("Server address, e.g. 192.168.3.122") },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
@@ -340,8 +340,13 @@ private fun SourceForm(
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = anonymous, onCheckedChange = { anonymous = it })
-                    Text("Guest", style = MaterialTheme.typography.bodyMedium)
+                    Text("Anonymous", style = MaterialTheme.typography.bodyMedium)
                 }
+                Text(
+                    "No username or password required",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -379,7 +384,7 @@ private fun SourceForm(
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            "The password is stored encrypted on this phone.",
+            "Tick Anonymous for a passwordless share such as 192.168.3.122. Passwords are stored encrypted on this phone.",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -405,7 +410,7 @@ private fun SectionCard(title: String, content: @Composable () -> Unit) {
 private fun ToggleRow(title: String, subtitle: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            Text(title, style = MaterialTheme.typography.bodyMedium)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(10.dp))
